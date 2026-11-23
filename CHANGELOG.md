@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Audit mode, step 7: trim a concept page by moving, not deleting.** Each section is sorted into *covered elsewhere → one-line pointer*, *unique and belongs here → compress*, or *unique and big enough → new sibling concept page*, and the trimmed page becomes a hub. A deletion-only trim lost summaries that existed nowhere else in the wiki. The audit layer (notation, tallies, re-narrated sources) is still cut.
 
+- **Audit mode, step 7: check the answers after a trim.** For each review question linking into the trimmed page, confirm its answer survived the cut; grep for prose that names removed content; reread every shortened claim for widened scope or a dropped attribution. Lint checks that anchors exist, not that their content still answers anything.
+
+### Fixed
+- **`update_index.py` no longer reports a page as indexed twice when another entry merely mentions it.** The one-page-one-entry warning matched the page's link anywhere in another category's lines, so a source entry whose summary said "see [[concept]]" was reported as a duplicate entry for that concept. It now compares only each entry's head link (`- [Title](path)` or `- [[slug]]`), which is the page the entry is *for*.
+
 ### Backward compatibility
 - **Existing `CLAUDE.md`-only wikis are unaffected.** `lint_wiki.py` and `migrate_wiki.py` prefer `AGENTS.md` and fall back to `CLAUDE.md` for reading and for the `schema_version` stamp; `init_wiki.py` will not drop an `AGENTS.md` beside a real `CLAUDE.md` schema.
 

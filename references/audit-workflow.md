@@ -67,6 +67,8 @@ It is the page the reader reviews from. **Move, don't delete.** A deletion-only 
 
 The trimmed page becomes a **hub**. Propose the table and let the user choose the target length before cutting. A new sibling page must still meet the wiki's bar for a page of its own (typically 2+ sources, or central to the topic). Before moving a section, run step 5's grep — and also search for prose references to the heading by name (`§"Heading"`), which no lint checks; keep headings that other pages cite byte-identical. *(First used on a 3,468-word framework page: two sections became sibling pages, persistence and streaming detail shrank to pointers at pages that already owned it, and the hub landed at ~1,700 words with nothing lost.)*
 
+**After cutting, check that the answers are still there.** Lint proves an anchor still exists, not that the answer is still under it. For each review question (on a map, or anywhere else) that links into the trimmed page, read the question against the new text; if a cut took its answer, restore the answer, as a plain statement. Also grep for prose elsewhere that describes what you removed by name (`the page's "…" caveat`), and reread every sentence you shortened that makes a claim: compression is where a claim quietly widens its scope or loses its attribution.
+
 The audit layer is still cut, not moved to a sibling: the long notation paragraph (→ threads note), printed tallies, a `## Sources` bullet that re-narrates the source, slide embeds duplicated from the map. Reordering *is* allowed on a concept page (it is forbidden on a source page, where errata are the record).
 
 ### 8 · Bookkeep, lint, commit

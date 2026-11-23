@@ -88,6 +88,19 @@ def relative_link_target(page_path: Path, root: Path, index_dir: Path) -> str:
         ) from e
 
 
+def entry_target(line: str) -> str | None:
+    """
+    The page an index entry is *for*: the first link at the head of the line,
+    `- [Title](path)` or `- [[slug]]` / `- [[slug|alias]]`. Links later in the
+    line belong to the entry's summary and are mentions, not entries.
+    Returns the markdown path, or the wikilink slug, or None.
+    """
+    m = re.match(r"\s*[-*+]\s+(?:\[[^\]]*\]\(([^)\s]+)\)|\[\[([^\]|#]+))", line)
+    if not m:
+        return None
+    return m.group(1) or m.group(2).strip()
+
+
 def parse_index(text: str) -> tuple[str, dict[str, list[str]]]:
     """
     Split index.md into (header_text, sections).
@@ -210,12 +223,13 @@ def main() -> int:
     # One page = one index entry: warn (but don't block) if the same page
     # already lives under a different category — as a markdown link or a
     # [[wikilink]] (matched by slug).
+    # Only an entry's own (head) link counts: a summary that mentions the
+    # page in passing is a cross-reference, not a second entry.
     slug = Path(link).stem
-    needles = (f"]({link})", f"[[{slug}]]", f"[[{slug}|")
     for other_cat, entry_lines in sections.items():
         if other_cat == category:
             continue
-        if any(n in line for line in entry_lines for n in needles):
+        if any(entry_target(line) in (link, slug) for line in entry_lines):
             print(
                 f"warning: {link} is already indexed under '{other_cat}' — "
                 "one page should have one index entry; remove the duplicate "
