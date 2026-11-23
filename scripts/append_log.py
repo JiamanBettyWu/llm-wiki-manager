@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 
-VALID_ACTIONS = {"ingest", "query", "lint", "bootstrap", "schema-evolve", "note", "update", "audit", "setup", "restructure"}
+VALID_ACTIONS = {"ingest", "query", "lint", "bootstrap", "schema-evolve", "note", "update", "audit", "review", "setup", "restructure"}
 
 
 def find_log(root: Path) -> Path:

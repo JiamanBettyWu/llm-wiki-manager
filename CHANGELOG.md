@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Audit mode, step 7: check the answers after a trim.** For each review question linking into the trimmed page, confirm its answer survived the cut; grep for prose that names removed content; reread every shortened claim for widened scope or a dropped attribution. Lint checks that anchors exist, not that their content still answers anything.
 
+- **Review mode** (`references/review-workflow.md`): a code-review pass for wiki pages. A fresh, read-only reviewer with no conversation context checks each claim in scope against its source at the cited location, against nine failure types (claim stronger than its source, lost attribution, unsourced and unlabelled, labelled-unverified, citation that doesn't support, premature absence, a source's error repeated, conflict with another page, arithmetic). It returns findings with a verdict and a severity (blocking / fix / nit); the writer answers each one (fixed, declined with reason, or raised with the user) and records `reviewed` and `reviewed-commit` in frontmatter so the next review covers only the diff. The wiki's schema owns the policy (which pages, when, what the writer may fix alone, how far verification goes). `append_log.py` accepts the `review` action.
+
+### Changed
+- **Audit mode is now Trim mode** (`references/audit-workflow.md` → `references/trim-workflow.md`). The source-page-to-map conversion steps (measure against siblings, errata triage, threads note, map writing) are removed: they were a one-time rescue for pages that had outgrown their sources, and the target page shapes belong in a wiki's schema. What remains is the recurring part: measure with lint, grep inbound anchors before renaming a heading, trim a concept page by moving rather than deleting (with the after-cut answer check), re-compress a source page to the schema's shape, bookkeep.
+
+### Removed
+- `scripts/audit_measure.py` — it measured lecture pages for the map conversion, which Trim mode no longer performs. Lint's *Pages over their length budget* is the measurement that remains.
+
 ### Fixed
 - **`update_index.py` no longer reports a page as indexed twice when another entry merely mentions it.** The one-page-one-entry warning matched the page's link anywhere in another category's lines, so a source entry whose summary said "see [[concept]]" was reported as a duplicate entry for that concept. It now compares only each entry's head link (`- [Title](path)` or `- [[slug]]`), which is the page the entry is *for*.
 
