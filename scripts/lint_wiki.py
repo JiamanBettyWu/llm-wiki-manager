@@ -974,6 +974,12 @@ def check_schema_paths(root: Path) -> list[dict]:
     exempt. Spans containing ``<``, ``>``, ``*`` or ``…`` are treated as
     placeholders and skipped.
 
+    The markdown files the schema links to by relative path (one level, inside
+    the wiki root but outside ``wiki/`` and ``raw/``) are part of the schema and
+    are checked the same way. A real path named in any of these files clears a
+    symlink named in another. Links inside inline code are examples, not links,
+    and are skipped.
+
     Caveat: on macOS ``/tmp`` is itself a symlink to ``/private/tmp``, so a
     schema naming ``/tmp/...`` reports ``indirect`` unless it also names the
     resolved path.
@@ -981,47 +987,84 @@ def check_schema_paths(root: Path) -> list[dict]:
     schema_md = schema_file(root)
     if not schema_md.exists():
         return []
-    text = re.sub(
-        r"```.*?```", "",
-        schema_md.read_text(encoding="utf-8", errors="replace"),
-        flags=re.S,
-    )
+
+    def read(path: Path) -> str:
+        return re.sub(
+            r"```.*?```", "",
+            path.read_text(encoding="utf-8", errors="replace"),
+            flags=re.S,
+        )
+
+    def relative_links(text: str) -> list[str]:
+        prose = re.sub(r"(`+)(?!`).*?(?<!`)\1(?!`)", "", text)
+        return [
+            target for target in re.findall(r"\]\(([^)\s]+)\)", prose)
+            # Skip external URLs, in-page anchors, and absolute paths (the
+            # absolute ones are handled as backticked spans).
+            if not re.match(r"^[a-z][a-z0-9+.-]*:", target)
+            and not target.startswith(("#", "/", "~"))
+        ]
 
     def expand(raw: str) -> str:
         return os.path.abspath(os.path.expanduser(raw.rstrip(":,.").rstrip("/")))
 
-    candidates = [
-        span for span in re.findall(r"`([^`\n]+)`", text)
-        if (span.startswith("/") or span.startswith("~/"))
-        and not any(ch in span for ch in "<>*…")
-    ]
-    # Every absolute path the file names, so a symlink whose real target is
-    # documented alongside it is not reported.
-    named = {expand(span) for span in candidates}
+    # The schema file, then the markdown files it links to: a split schema is
+    # all of them. Wiki pages and raw sources are not schema.
+    real_root = root.resolve()
+    excluded = (real_root / "wiki", real_root / "raw")
+    files = [schema_md]
+    seen_files = {schema_md.resolve()}
+    for target in relative_links(read(schema_md)):
+        linked = (schema_md.parent / target.split("#", 1)[0]).resolve()
+        if (
+            linked in seen_files
+            or linked.suffix != ".md"
+            or not linked.is_file()
+            or real_root not in linked.parents
+            or any(top in linked.parents for top in excluded)
+        ):
+            continue
+        seen_files.add(linked)
+        files.append(linked)
+
+    texts = [(path, read(path)) for path in files]
+    candidates = {
+        path: [
+            span for span in re.findall(r"`([^`\n]+)`", text)
+            if span.startswith(("/", "~/"))
+            and span.strip("/")
+            and not any(ch in span for ch in "<>*…")
+        ]
+        for path, text in texts
+    }
+    # Every absolute path these files name, so a symlink whose real target is
+    # documented in any of them is not reported.
+    named = {expand(span) for spans in candidates.values() for span in spans}
 
     out: list[dict] = []
-    seen: set[str] = set()
-    for span in candidates:
-        if span in seen:
-            continue
-        seen.add(span)
-        path = expand(span)
-        real = os.path.realpath(path)
-        if not os.path.exists(path):
-            out.append({"path": span, "kind": "missing", "real": None})
-        elif real != path and real not in named:
-            out.append({"path": span, "kind": "indirect", "real": real})
+    for path, text in texts:
+        source = (
+            path.name if path == schema_md
+            else path.relative_to(real_root).as_posix()
+        )
+        for span in dict.fromkeys(candidates[path]):
+            full = expand(span)
+            real = os.path.realpath(full)
+            if not os.path.exists(full):
+                out.append({"path": span, "kind": "missing", "real": None,
+                            "file": source})
+            elif real != full and real not in named:
+                out.append({"path": span, "kind": "indirect", "real": real,
+                            "file": source})
 
-    # Relative markdown links, resolved against the schema file's directory. A
-    # schema split into several files hangs together on these, and nothing else
-    # reads them, so a renamed target leaves a link that still looks right.
-    for target in re.findall(r"\]\(([^)\s]+)\)", text):
-        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
-            continue  # external URL, or an in-page anchor
-        if target.startswith("/") or target.startswith("~"):
-            continue  # absolute: handled above
-        if not (schema_md.parent / target.split("#", 1)[0]).exists():
-            out.append({"path": target, "kind": "deadlink", "real": None})
+        # Relative markdown links, resolved against the file's own directory.
+        # A schema split into several files hangs together on these, and
+        # nothing else reads them, so a renamed target leaves a link that
+        # still looks right.
+        for target in dict.fromkeys(relative_links(text)):
+            if not (path.parent / target.split("#", 1)[0]).exists():
+                out.append({"path": target, "kind": "deadlink", "real": None,
+                            "file": source})
     return out
 
 
@@ -1590,30 +1633,33 @@ def render_report(results: dict, root: Path, thresholds: dict) -> str:
 
         if results["schema_paths"]:
             lines.append(
-                f"### Paths and links in the schema file that no longer resolve "
+                f"### Paths and links in the schema files that no longer resolve "
                 f"({len(results['schema_paths'])})\n"
             )
             lines.append(
-                "The schema file names script and tool locations in prose, and "
-                "links the other files a split schema is made of. Nothing else "
+                "The schema file, and the markdown files it links to, name "
+                "script and tool locations in prose and link each other. Nothing else "
                 "validates either, so when one moves the file goes on asserting "
                 "the old location. It stays quiet because the stale version "
                 "usually still works — a move commonly leaves a symlink behind, "
                 "so every documented command runs while the documented path is "
                 "wrong. `missing` means the path is not there at all. `via "
                 "symlink` means it resolves only by traversing a link, to a real "
-                "location this file never names — name the real path beside it "
+                "location none of these files names — name the real path beside it "
                 "to clear the finding. `linked file not found` means a relative "
                 "markdown link points at a file that isn't there.\n"
             )
             for entry in results["schema_paths"]:
                 if entry["kind"] == "missing":
-                    lines.append(f"- `{entry['path']}` — missing")
+                    lines.append(f"- {entry['file']}: `{entry['path']}` — missing")
                 elif entry["kind"] == "deadlink":
-                    lines.append(f"- `{entry['path']}` — linked file not found")
+                    lines.append(
+                        f"- {entry['file']}: `{entry['path']}` — linked file not found"
+                    )
                 else:
                     lines.append(
-                        f"- `{entry['path']}` — via symlink -> `{entry['real']}`"
+                        f"- {entry['file']}: `{entry['path']}` — via symlink "
+                        f"-> `{entry['real']}`"
                     )
             lines.append("")
 
